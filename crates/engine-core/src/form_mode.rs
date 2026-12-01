@@ -54,6 +54,9 @@ pub struct Field {
 const READ_ONLY: &[&str] = &["type.info", "type.fonts", "variables.list"];
 /// Commands that step through the form's own edits.
 const HISTORY: &[&str] = &["edit.undo", "edit.redo"];
+/// The app's own settings, which the window's prompts change (the Switched to CPU prompt stores
+/// the rendering mode). They change no document.
+const APP_SETTINGS: &[&str] = &["prefs.get", "prefs.set"];
 /// The keys `type.edit` may carry in form mode: the text, nothing about the layer's place.
 const EDIT_KEYS: &[&str] = &["layer", "text", "coalesce"];
 /// The keys `type.setStyle` may carry in form mode: the style the form shows, for the whole layer.
@@ -83,9 +86,9 @@ pub fn fields(s: &Session) -> Vec<Field> {
 }
 
 /// The [`Session::restrict`] gate of form mode: refuses every command but a field's text and style
-/// edits, undo and redo, and the read-only queries.
+/// edits, undo and redo, the read-only queries and the app's settings.
 pub fn gate(s: &Session, id: &str, params: &Value) -> Result<()> {
-    if READ_ONLY.contains(&id) || HISTORY.contains(&id) {
+    if READ_ONLY.contains(&id) || HISTORY.contains(&id) || APP_SETTINGS.contains(&id) {
         return Ok(());
     }
     let keys = match id {

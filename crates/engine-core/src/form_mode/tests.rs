@@ -84,3 +84,11 @@ fn form_mode_refuses_everything_else() {
     assert!(!is_on(&s));
     s.execute("type.edit", json!({"layer": note.0, "text": "x"})).unwrap();
 }
+
+#[test]
+fn form_mode_lets_the_window_change_app_settings() {
+    // The Switched to CPU prompt stores its answer with `prefs.set`; refusing it left the prompt open.
+    let (mut s, _, _) = template();
+    set(&mut s, true);
+    s.execute("prefs.set", json!({"values": {"performance.renderingMode": "cpu"}})).unwrap();
+}
