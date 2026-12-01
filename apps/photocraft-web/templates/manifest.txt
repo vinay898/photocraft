@@ -1,0 +1,4 @@
+# Templates offered in form mode (`?form`): one file per line, relative to this folder.
+# summer-sale.pcraft: made for this repository with photocraft-cli (type.create, edit.fill,
+# image.variables.define); our own work, set in the bundled Inter.
+summer-sale.pcraft
