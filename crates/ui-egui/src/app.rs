@@ -117,6 +117,7 @@ impl PhotocraftApp {
             adjust_open: None,
             adjust_session: None,
             properties_hidden: 0,
+            form: None,
             dialog_dropper: None,
             dialog_dropper_tool: None,
             layer_style_child: None,

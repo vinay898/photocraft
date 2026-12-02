@@ -24,6 +24,7 @@ pub mod display_color;
 pub mod doc_path;
 pub mod filters;
 pub mod filters_ext;
+pub mod form_mode;
 mod group_options;
 pub mod guide_layout;
 pub mod hidden_target;
@@ -276,6 +277,11 @@ pub struct Session {
     /// `None` when there is no automation policy to keep (headless sessions gate everything
     /// with `authorize`).
     pub automation_gate: Option<fn(&str, &serde_json::Value) -> Result<()>>,
+    /// A restriction the session itself keeps, whoever runs the command: unlike `authorize`, which
+    /// the UI installs around each automation request, it stays until it is changed. Form mode
+    /// ([`form_mode::set`]) installs it so a template's form can change only its text fields.
+    /// `None` runs everything.
+    pub restrict: Option<form_mode::Gate>,
     /// Background jobs (see [`jobs`]).
     jobs: jobs::Jobs,
     /// The installed crates' session slots ([`Session::slot_or_default`]).

@@ -35,6 +35,8 @@ const CANVAS_ID: &str = "photocraft_canvas";
 /// Fonts the host serves next to the page (`photocraft_ui_egui::served_fonts`): craft-fonts' manifest
 /// format, each file relative to the site root. No manifest (a 404) means no served fonts.
 const FONTS_MANIFEST: &str = "fonts/manifest.txt";
+/// The templates the host offers in form mode (`?form`), next to the page like the fonts.
+const TEMPLATES_MANIFEST: &str = "templates/manifest.txt";
 
 /// The served fonts: the manifest once read, and what the network has delivered.
 #[derive(Default)]
@@ -62,6 +64,8 @@ pub fn start() {
         };
         let q = query();
         let force_cpu = q.contains("cpu");
+        // `?form`: only a template's form (see `photocraft_ui_egui::form_mode`).
+        let form = has_flag(&q, "form");
         // `?free-mb=N`: the memory gates and the low-memory warning see only N MiB (diagnostics).
         if let Some(mb) = crate::diagnostics::free_mb(&q) {
             photocraft_raster::headroom::simulate_available(Some(crate::diagnostics::free_bytes(mb)));
@@ -118,6 +122,9 @@ pub fn start() {
                         );
                     }
                     listen_pen(&pen_target, app.stylus.feed.clone());
+                    if form {
+                        load_templates(app.enter_form_mode(), cc.egui_ctx.clone());
+                    }
                     app.set_theme(&cc.egui_ctx, AppTheme::pro());
                     if let Some(rs) = cc.wgpu_render_state.clone()
                         && !force_cpu
@@ -298,6 +305,41 @@ fn show_stopped(trap_message: &str) {
 
 fn query() -> String {
     web_sys::window().and_then(|w| w.location().search().ok()).unwrap_or_default()
+}
+
+/// Whether the page's query string (`?a&b=1`) carries the flag `name`, alone or with a value.
+fn has_flag(query: &str, name: &str) -> bool {
+    query.trim_start_matches('?').split('&').any(|part| part.split('=').next() == Some(name))
+}
+
+/// Reads the templates the host serves next to the page (`templates/manifest.txt`: one file per
+/// line, relative to `templates/`, `#` starts a comment) and offers each one to the form as it
+/// arrives. No manifest means no offered templates; the person can still open their own.
+fn load_templates(offered: photocraft_ui_egui::form_mode::Offered, ctx: egui::Context) {
+    wasm_bindgen_futures::spawn_local(async move {
+        let Ok(bytes) = fetch_bytes(TEMPLATES_MANIFEST, None).await else { return };
+        let text = String::from_utf8_lossy(&bytes);
+        if text.trim_start().starts_with('<') {
+            return;
+        }
+        for file in template_files(&text) {
+            let url = format!("templates/{file}");
+            match fetch_bytes(&url, None).await {
+                Ok(bytes) => {
+                    let name = file.rsplit('/').next().unwrap_or(file).to_string();
+                    offered.lock().unwrap_or_else(PoisonError::into_inner).push((name, Arc::new(bytes)));
+                    ctx.request_repaint();
+                }
+                Err(e) => log::warn!("{url}: {e}"),
+            }
+        }
+    });
+}
+
+/// The template files a manifest lists: one relative path per line, without blank lines and
+/// `#` comments.
+fn template_files(manifest: &str) -> Vec<&str> {
+    manifest.lines().map(|l| l.split('#').next().unwrap_or_default().trim()).filter(|l| !l.is_empty()).collect()
 }
 
 /// Reads the served font manifest, if the host has one, and lists its families in the font menus.

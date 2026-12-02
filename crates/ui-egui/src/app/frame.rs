@@ -89,7 +89,10 @@ impl PhotocraftApp {
         // So does selecting another layer or document by any route (#6483).
         type_tool::end_if_left(self);
         transform_tool::end_if_left(self);
+        #[cfg(not(target_arch = "wasm32"))]
         prefs_ui::tick(self, ctx, std::time::Instant::now());
+        #[cfg(target_arch = "wasm32")]
+        prefs_ui::tick_without_clock(self, ctx);
         updates_ui::tick(self);
         #[cfg(not(target_arch = "wasm32"))]
         crate::text::installed_fonts::tick(self, ctx);
@@ -217,6 +220,15 @@ impl PhotocraftApp {
         if screen_picker::busy(self) {
             ui.disable();
             ui.set_opacity(1.0);
+        }
+        // Form mode: the template's form and preview, the dialogs an open can raise, nothing else.
+        if self.in_form_mode() {
+            crate::form_mode::show(self, ui);
+            notices::show(self, ui);
+            jobs_ui::dialog(self, ui);
+            crate::dialogs::run(self, ui);
+            self.automation_input = false;
+            return;
         }
         // Home is only the menu bar and the Home content; the saved panel prefs are untouched.
         let home = self.home_screen_up();

@@ -1759,6 +1759,9 @@ impl Session {
         if let Some(gate) = self.authorize {
             gate(id, &params)?;
         }
+        if let Some(restrict) = self.restrict {
+            restrict(self, id, &params)?;
+        }
         // Whether this request runs under automation's gate: its step, journaled now or when its
         // job is applied, marks the recording that owns it as automation's.
         let automation = self.authorize.is_some();
