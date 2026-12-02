@@ -1,7 +1,7 @@
 //! Form mode: the window shows a template and a form for its text fields, and nothing else.
 //!
 //! The person picks a template (one the host offers, or a file of their own), changes each field's
-//! text and its font, size and colour, and downloads the result as a PNG. The editor's menus,
+//! text and its font, size and colour, and downloads the result as a flat PNG or a layered PSD. The editor's menus,
 //! panels and tools are not drawn, and the session refuses every command but the field edits
 //! ([`photocraft_engine::form_mode`]), so a shortcut or an action can't change anything else
 //! either. Every change goes through the engine's `type.edit` and `type.setStyle` commands.
@@ -38,6 +38,18 @@ pub struct FormUi {
     families: Option<Vec<String>>,
     /// The last refusal or failure, shown above the form.
     error: Option<String>,
+    /// The file the Download button makes.
+    format: Download,
+}
+
+/// What the form downloads.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Download {
+    /// The template as one flat image.
+    #[default]
+    Png,
+    /// The template with its layers, text layers still editable.
+    Psd,
 }
 
 impl PhotocraftApp {
@@ -113,13 +125,41 @@ fn form_panel(app: &mut PhotocraftApp, form: &mut FormUi, ui: &mut egui::Ui) {
         }
     });
     ui.add_space(6.0);
-    if ui.button(RichText::new(tl!("Download PNG")).strong()).clicked() {
-        match crate::export_dialog::quick_export_png(app) {
-            Ok(_) => form.error = None,
-            Err(e) => form.error = Some(e),
-        }
+    ui.horizontal(|ui| {
+        ui.label(tl!("Download as"));
+        ui.radio_value(&mut form.format, Download::Png, tl!("PNG (flat image)"));
+        ui.radio_value(&mut form.format, Download::Psd, tl!("PSD (layers)"));
+    });
+    if ui.button(RichText::new(tl!("Download")).strong()).clicked() {
+        let done = match form.format {
+            Download::Png => crate::export_dialog::quick_export_png(app),
+            Download::Psd => download_psd(app),
+        };
+        form.error = done.err();
     }
 }
+
+/// Saves a copy of the template as a PSD (a browser download on the web). The copy keeps the
+/// layers; the open template keeps its own name and file, and its edits stay unsaved.
+fn download_psd(app: &mut PhotocraftApp) -> Result<serde_json::Value, String> {
+    let st = app.session.active().ok_or("no document")?;
+    let stem = st.doc.name.rsplit_once('.').map_or(st.doc.name.as_str(), |(a, _)| a);
+    let suggested = format!("{stem}.psd");
+    app.pick_save(&suggested, write_psd_copy)
+}
+
+/// Writes a copy of the active template to `path` (a `.psd`), leaving the open template as it is.
+fn write_psd_copy(app: &mut PhotocraftApp, path: String) -> Result<serde_json::Value, String> {
+    let settings = app.save_settings();
+    match app.write_document(path, &settings, true)? {
+        Some((path, warnings)) => Ok(json!({"path": path, "warnings": warnings})),
+        // A background save finishes on a later frame and reports there.
+        None => Ok(json!({"pending": true})),
+    }
+}
+
+#[cfg(test)]
+mod tests;
 
 /// One field: its text, then its font, size and colour.
 fn field_editor(app: &mut PhotocraftApp, form: &mut FormUi, ui: &mut egui::Ui, field: &Field) {
